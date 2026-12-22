@@ -143,6 +143,15 @@ public static class Updater
         return Path.Combine(gameDir, PaksRel, PakName);
     }
 
+    // Kích thước file pak gốc của bản đã thử (v1.24.32). Bản khác thì bản vá có thể thiếu dòng.
+    public const long KnownBaseSize = 5954390549;
+
+    public static bool IsKnownBuild(string gameDir)
+    {
+        var f = new FileInfo(Path.Combine(gameDir, PaksRel, BasePakName));
+        return f.Exists && f.Length == KnownBaseSize;
+    }
+
     // Đúng thư mục game khi có JH.exe và file pak gốc của game.
     public static bool LooksLikeGameDir(string dir)
     {

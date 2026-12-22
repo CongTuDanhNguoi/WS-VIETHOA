@@ -11,9 +11,14 @@ using System.Windows.Forms;
 
 static class Program
 {
+    [DllImport("user32.dll")]
+    static extern bool SetProcessDPIAware();
+
     [STAThread]
     static void Main()
     {
+        // Không khai báo DPI thì Windows phóng to bitmap ở màn hình có tỉ lệ 125%+, gây mờ, sọc và khuyết nút.
+        try { SetProcessDPIAware(); } catch (Exception) { }
         ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
@@ -94,6 +99,101 @@ public sealed class PillButton : Control
     }
 }
 
+// Hộp thoại ủng hộ: mã QR trên nền trắng, thông tin ngân hàng và nút sao chép số tài khoản.
+public sealed class DonateForm : Form
+{
+    const string BankName = "VietinBank";
+    const string AccountName = "NGUYEN VO THANH BAO";
+    const string AccountNo = "109874900994";
+
+    PillButton copyButton;
+
+    public DonateForm()
+    {
+        FormBorderStyle = FormBorderStyle.None;
+        StartPosition = FormStartPosition.CenterParent;
+        ClientSize = new Size(560, 390);
+        BackColor = Color.FromArgb(10, 14, 24);
+        ShowInTaskbar = false;
+        KeyPreview = true;
+        KeyDown += delegate(object s, KeyEventArgs e) { if (e.KeyCode == Keys.Escape) Close(); };
+        Paint += delegate(object s, PaintEventArgs e)
+        {
+            using (var pen = new Pen(Color.FromArgb(180, 236, 188, 92), 1f))
+                e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
+        };
+
+        var title = MakeText("Ủng hộ tác giả", 36, 28, 480, 40, new Font("Segoe UI Semibold", 20f), Color.FromArgb(236, 188, 92));
+        var sub = MakeText("Launcher này miễn phí. Nếu bạn thấy hữu ích, một lần ủng hộ nhỏ sẽ giúp mình làm tiếp bản Việt hóa.", 36, 72, 490, 44, new Font("Segoe UI", 10f), Color.FromArgb(176, 194, 216));
+
+        var qrPanel = new Panel();
+        qrPanel.BackColor = Color.White;
+        qrPanel.SetBounds(36, 130, 224, 224);
+        var qr = new PictureBox();
+        qr.Image = LoadQr();
+        qr.SizeMode = PictureBoxSizeMode.Zoom;
+        qr.SetBounds(10, 10, 204, 204);
+        qrPanel.Controls.Add(qr);
+
+        var bankCap = MakeText("NGÂN HÀNG", 298, 130, 230, 18, new Font("Segoe UI", 8.5f, FontStyle.Bold), Color.FromArgb(236, 188, 92));
+        var bankVal = MakeText(BankName, 298, 150, 230, 26, new Font("Segoe UI Semibold", 13f), Color.FromArgb(240, 244, 250));
+        var nameCap = MakeText("CHỦ TÀI KHOẢN", 298, 186, 230, 18, new Font("Segoe UI", 8.5f, FontStyle.Bold), Color.FromArgb(236, 188, 92));
+        var nameVal = MakeText(AccountName, 298, 206, 240, 26, new Font("Segoe UI Semibold", 12f), Color.FromArgb(240, 244, 250));
+        var noCap = MakeText("SỐ TÀI KHOẢN", 298, 242, 230, 18, new Font("Segoe UI", 8.5f, FontStyle.Bold), Color.FromArgb(236, 188, 92));
+        var noVal = MakeText(AccountNo, 298, 262, 240, 30, new Font("Consolas", 15f, FontStyle.Bold), Color.FromArgb(250, 244, 232));
+
+        copyButton = new PillButton();
+        copyButton.Text = "Sao chép số tài khoản";
+        copyButton.Primary = true;
+        copyButton.SetBounds(298, 304, 220, 40);
+        copyButton.Click += delegate
+        {
+            Clipboard.SetText(AccountNo);
+            copyButton.Text = "Đã sao chép";
+        };
+
+        var hint = MakeText("Mở app ngân hàng, chọn quét mã QR để chuyển khoản.", 36, 362, 490, 20, new Font("Segoe UI", 9f), Color.FromArgb(140, 158, 184));
+
+        var close = MakeText("×", 520, 6, 36, 36, new Font("Segoe UI", 16f), Color.FromArgb(176, 194, 216));
+        close.TextAlign = ContentAlignment.MiddleCenter;
+        close.Cursor = Cursors.Hand;
+        close.Click += delegate { Close(); };
+
+        Controls.Add(title);
+        Controls.Add(sub);
+        Controls.Add(qrPanel);
+        Controls.Add(bankCap);
+        Controls.Add(bankVal);
+        Controls.Add(nameCap);
+        Controls.Add(nameVal);
+        Controls.Add(noCap);
+        Controls.Add(noVal);
+        Controls.Add(copyButton);
+        Controls.Add(hint);
+        Controls.Add(close);
+    }
+
+    static Image LoadQr()
+    {
+        using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("WSLauncher.donate_qr.png"))
+        {
+            if (s == null) return null;
+            using (var img = Image.FromStream(s)) return new Bitmap(img);
+        }
+    }
+
+    static Label MakeText(string text, int x, int y, int w, int h, Font font, Color color)
+    {
+        var l = new Label();
+        l.Text = text;
+        l.Font = font;
+        l.ForeColor = color;
+        l.BackColor = Color.Transparent;
+        l.SetBounds(x, y, w, h);
+        return l;
+    }
+}
+
 // Thanh tiến trình: vàng sang đỏ thẫm, có viền sáng.
 public sealed class GlowBar : Control
 {
@@ -132,12 +232,12 @@ public sealed class GlowBar : Control
 public sealed class MainForm : Form
 {
     const string GameTitle = "WANDERING SWORD";
-    const string Subtitle = "Bản Việt hóa · Trình cập nhật tự động";
+    const string Subtitle = "Bản Việt hóa";
 
     Label subLabel, closeLabel, installedCaption, installedValue, latestCaption, latestValue, statusLabel, notesCaption, titleLabel;
-    TextBox notesBox;
+    Label notesBox;
     GlowBar bar;
-    PillButton btnUpdate, btnFolder, btnRestore;
+    PillButton btnUpdate, btnFolder, btnRestore, btnDonate;
     BackgroundWorker worker;
     Image background;
     Manifest latest;
@@ -146,6 +246,7 @@ public sealed class MainForm : Form
     public MainForm()
     {
         Text = "WS Launcher";
+        try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch (Exception) { }
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(720, 460);
@@ -175,15 +276,14 @@ public sealed class MainForm : Form
         statusLabel = MakeLabel("Sẵn sàng.", 42, 288, 636, 22, new Font("Segoe UI", 10f), Color.FromArgb(206, 218, 232));
 
         notesCaption = MakeLabel("CÓ GÌ MỚI", 42, 318, 300, 18, new Font("Segoe UI", 8.5f, FontStyle.Bold), Color.FromArgb(236, 188, 92));
-        notesBox = new TextBox();
-        notesBox.Multiline = true;
-        notesBox.ReadOnly = true;
-        notesBox.BorderStyle = BorderStyle.None;
+        // Label thay cho TextBox: không có con trỏ, không có focus, không bôi đen chữ.
+        notesBox = new Label();
+        notesBox.AutoSize = false;
+        notesBox.Padding = new Padding(4, 4, 4, 4);
         notesBox.BackColor = Color.FromArgb(14, 18, 30);
         notesBox.ForeColor = Color.FromArgb(222, 230, 242);
         notesBox.Font = new Font("Segoe UI", 10f);
         notesBox.SetBounds(42, 340, 636, 50);
-        notesBox.TabStop = false;
 
         btnUpdate = new PillButton { Text = "Đang kiểm tra...", Primary = true, Enabled = false };
         btnUpdate.SetBounds(42, 404, 300, 42);
@@ -197,6 +297,13 @@ public sealed class MainForm : Form
         btnRestore.SetBounds(548, 404, 130, 42);
         btnRestore.Click += delegate { OnRestoreClicked(); };
 
+        btnDonate = new PillButton { Text = "Ủng hộ tác giả", Primary = true };
+        btnDonate.SetBounds(492, 8, 170, 36);
+        btnDonate.Click += delegate
+        {
+            using (var f = new DonateForm()) f.ShowDialog(this);
+        };
+
         Controls.Add(titleLabel);
         Controls.Add(subLabel);
         Controls.Add(closeLabel);
@@ -204,13 +311,13 @@ public sealed class MainForm : Form
         Controls.Add(installedValue);
         Controls.Add(latestCaption);
         Controls.Add(latestValue);
-        Controls.Add(bar);
         Controls.Add(statusLabel);
         Controls.Add(notesCaption);
         Controls.Add(notesBox);
         Controls.Add(btnUpdate);
         Controls.Add(btnFolder);
         Controls.Add(btnRestore);
+        Controls.Add(btnDonate);
 
         MouseDown += OnDragStart;
         titleLabel.MouseDown += OnDragStart;
@@ -219,7 +326,11 @@ public sealed class MainForm : Form
         worker = new BackgroundWorker();
         worker.WorkerReportsProgress = true;
         worker.DoWork += OnWorkerDoWork;
-        worker.ProgressChanged += delegate(object s, ProgressChangedEventArgs e) { bar.Value = e.ProgressPercentage; };
+        worker.ProgressChanged += delegate(object s, ProgressChangedEventArgs e)
+        {
+            bar.Value = e.ProgressPercentage;
+            SetStatus("Đang tải bản vá... " + e.ProgressPercentage + "%", Color.FromArgb(206, 218, 232));
+        };
         worker.RunWorkerCompleted += OnWorkerCompleted;
 
         Load += delegate { OnLoaded(); };
@@ -273,9 +384,15 @@ public sealed class MainForm : Form
         // Lớp tối từ trái sang phải để chữ đọc được, và tối thêm phía dưới cho nút.
         using (var shade = new LinearGradientBrush(rect, Color.FromArgb(235, 8, 11, 18), Color.FromArgb(70, 8, 11, 18), 0f))
             g.FillRectangle(shade, rect);
-        var bottom = new Rectangle(0, 240, Width, Height - 240);
-        using (var shade2 = new LinearGradientBrush(bottom, Color.FromArgb(0, 8, 11, 18), Color.FromArgb(220, 8, 11, 18), 90f))
-            g.FillRectangle(shade2, bottom);
+        // Gradient phủ cả chiều cao, không dùng hình chữ nhật bắt đầu tại y=240: mép đó tạo ra vạch đen ngang.
+        using (var shade2 = new LinearGradientBrush(rect, Color.Transparent, Color.Transparent, 90f))
+        {
+            var blend = new ColorBlend();
+            blend.Positions = new float[] { 0f, 0.5f, 1f };
+            blend.Colors = new Color[] { Color.FromArgb(0, 8, 11, 18), Color.FromArgb(0, 8, 11, 18), Color.FromArgb(220, 8, 11, 18) };
+            shade2.InterpolationColors = blend;
+            g.FillRectangle(shade2, rect);
+        }
 
         using (var pen = new Pen(Color.FromArgb(60, 236, 188, 92), 1f))
             g.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
@@ -333,6 +450,15 @@ public sealed class MainForm : Form
         {
             SetStatus("Hãy tắt game trước khi cài.", Color.FromArgb(226, 84, 96));
             return;
+        }
+        if (!Updater.IsKnownBuild(gameDir))
+        {
+            var ask = MessageBox.Show(this,
+                "Bản game của bạn khác bản đã thử nghiệm (v1.24.32).\n\n" +
+                "Việt hóa vẫn có thể cài, nhưng một số dòng có thể chưa được dịch hoặc hiện chữ gốc.\n\n" +
+                "Bạn có muốn tiếp tục cài không?",
+                "Khác bản game", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+            if (ask != DialogResult.Yes) return;
         }
         BeginWork("update");
     }
