@@ -17,7 +17,7 @@ public sealed class Manifest
 
 public static class Updater
 {
-    public const string ManifestUrl = "https://raw.githubusercontent.com/CongTuDanhNguoi/WS/main/launcher/version.txt";
+    public const string ManifestUrl = "https://raw.githubusercontent.com/CongTuDanhNguoi/WS-VIETHOA/main/launcher/version.txt";
     public const string GameExe = "JH-Win64-Shipping.exe";
     public const string PakName = "Wandering_Sword-WindowsNoEditor_P.pak";
     public const string PaksRel = @"Wandering_Sword\Content\Paks";

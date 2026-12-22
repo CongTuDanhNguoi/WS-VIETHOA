@@ -300,12 +300,15 @@ public sealed class MainForm : Form
         if (!Updater.LooksLikeGameDir(gameDir))
         {
             gameDir = null;
-            notesBox.Text = "Chọn thư mục chứa JH.exe. Trình sẽ ghi đè file pak Việt hóa trong Content\\Paks.";
-            SetStatus("Hãy chọn thư mục game để bắt đầu.", Color.FromArgb(236, 188, 92));
+            notesBox.Text = "Bấm \"Chọn thư mục game\" và chọn thư mục cài đặt Wandering Sword (thư mục có file JH.exe).";
+            SetStatus("Chưa chọn thư mục game.", Color.FromArgb(236, 188, 92));
             SetUpdateButton("Chọn thư mục game", true, true);
-            return;
         }
-        notesBox.Text = "Thư mục game: " + gameDir;
+        else
+        {
+            notesBox.Text = "Thư mục game: " + gameDir;
+        }
+        // Luôn kiểm tra máy chủ, kể cả khi chưa chọn thư mục game, để hiện bản mới nhất.
         BeginWork("check");
     }
 
@@ -443,7 +446,8 @@ public sealed class MainForm : Form
 
         if (mode == "check")
         {
-            SetStatus("Đã kiểm tra máy chủ.", Color.FromArgb(206, 218, 232));
+            if (!Updater.LooksLikeGameDir(gameDir)) SetStatus("Chưa chọn thư mục game.", Color.FromArgb(236, 188, 92));
+            else SetStatus("Đã kiểm tra máy chủ.", Color.FromArgb(206, 218, 232));
             RefreshButtonState();
             return;
         }
@@ -465,6 +469,7 @@ public sealed class MainForm : Form
     // Quyết định nút chính dựa trên phiên bản đã cài và bản mới nhất.
     void RefreshButtonState()
     {
+        if (!Updater.LooksLikeGameDir(gameDir)) { SetUpdateButton("Chọn thư mục game", true, true); return; }
         if (latest == null) { SetUpdateButton("Thử lại", true, true); return; }
         bool newer = Updater.IsNewer(latest.Ver, Updater.ReadConfig("installed") ?? "0.0");
         if (newer) SetUpdateButton("Cập nhật lên v" + latest.Ver, true, true);
