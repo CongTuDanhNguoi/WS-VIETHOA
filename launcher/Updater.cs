@@ -21,6 +21,7 @@ public static class Updater
     public const string ManifestUrl = "https://raw.githubusercontent.com/CongTuDanhNguoi/WS-VIETHOA/main/launcher/version.txt";
     public const string GameExe = "JH-Win64-Shipping.exe";
     public const string PakName = "Wandering_Sword-WindowsNoEditor_P.pak";
+    public const string BasePakName = "Wandering_Sword-WindowsNoEditor.pak";
     public const string PaksRel = @"Wandering_Sword\Content\Paks";
 
     public static Manifest ParseManifest(string text)
@@ -117,29 +118,36 @@ public static class Updater
         return Process.GetProcessesByName(Path.GetFileNameWithoutExtension(GameExe)).Length > 0;
     }
 
-    // Sao lưu bản gốc chỉ một lần (không ghi đè .bak bằng bản vá cũ), rồi ghi đè pak.
+    // File vá là file riêng (_P), không ghi đè file gốc của game nên không cần sao lưu.
+    // Ghi ra file tạm trước, rồi thay thế: lỗi giữa chừng thì file cũ vẫn còn nguyên.
     public static void Install(string readyPak, string gameDir)
     {
-        var paks = Path.Combine(gameDir, PaksRel);
-        var target = Path.Combine(paks, PakName);
-        var bak = target + ".bak";
-        if (File.Exists(target) && !File.Exists(bak)) File.Copy(target, bak, false);
-        File.Copy(readyPak, target, true);
+        var target = TargetPath(gameDir);
+        var tmp = target + ".tmp";
+        File.Copy(readyPak, tmp, true);
+        if (File.Exists(target)) File.Replace(tmp, target, null);
+        else File.Move(tmp, target);
     }
 
-    public static bool Restore(string gameDir)
+    // Gỡ Việt hóa: xóa file vá. File gốc của game không bị chạm vào.
+    public static bool Uninstall(string gameDir)
     {
-        var target = Path.Combine(gameDir, PaksRel, PakName);
-        var bak = target + ".bak";
-        if (!File.Exists(bak)) return false;
-        File.Copy(bak, target, true);
+        var target = TargetPath(gameDir);
+        if (!File.Exists(target)) return false;
+        File.Delete(target);
         return true;
     }
 
+    static string TargetPath(string gameDir)
+    {
+        return Path.Combine(gameDir, PaksRel, PakName);
+    }
+
+    // Đúng thư mục game khi có JH.exe và file pak gốc của game.
     public static bool LooksLikeGameDir(string dir)
     {
         return !string.IsNullOrEmpty(dir) && File.Exists(Path.Combine(dir, "JH.exe"))
-            && Directory.Exists(Path.Combine(dir, PaksRel));
+            && File.Exists(Path.Combine(dir, PaksRel, BasePakName));
     }
 
     // Cấu hình lưu trong %APPDATA%\WSLauncher\config.txt (key=value).

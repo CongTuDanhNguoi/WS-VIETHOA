@@ -193,7 +193,7 @@ public sealed class MainForm : Form
         btnFolder.SetBounds(356, 404, 180, 42);
         btnFolder.Click += delegate { PickGameFolder(true); };
 
-        btnRestore = new PillButton { Text = "Khôi phục bản gốc" };
+        btnRestore = new PillButton { Text = "Gỡ Việt hóa" };
         btnRestore.SetBounds(548, 404, 130, 42);
         btnRestore.Click += delegate { OnRestoreClicked(); };
 
@@ -294,7 +294,7 @@ public sealed class MainForm : Form
 
     void OnLoaded()
     {
-        installedValue.Text = Updater.ReadConfig("installed") ?? "Gốc (chưa vá)";
+        installedValue.Text = Updater.ReadConfig("installed") ?? "Chưa cài";
 
         gameDir = Updater.ReadConfig("gamedir");
         if (!Updater.LooksLikeGameDir(gameDir))
@@ -360,21 +360,21 @@ public sealed class MainForm : Form
     void OnRestoreClicked()
     {
         if (!Updater.LooksLikeGameDir(gameDir)) { SetStatus("Chưa có thư mục game hợp lệ.", Color.FromArgb(226, 84, 96)); return; }
-        if (Updater.IsGameRunning()) { SetStatus("Hãy tắt game trước khi khôi phục.", Color.FromArgb(226, 84, 96)); return; }
+        if (Updater.IsGameRunning()) { SetStatus("Hãy tắt game trước khi gỡ.", Color.FromArgb(226, 84, 96)); return; }
         try
         {
-            if (Updater.Restore(gameDir))
+            if (Updater.Uninstall(gameDir))
             {
-                Updater.WriteConfig("installed", "Gốc (chưa vá)");
-                installedValue.Text = "Gốc (chưa vá)";
-                SetStatus("Đã khôi phục bản gốc từ bản sao lưu.", Color.FromArgb(206, 218, 232));
-                RefreshButtonState();
+                Updater.WriteConfig("installed", "Chưa cài");
+                installedValue.Text = "Chưa cài";
+                SetStatus("Đã gỡ Việt hóa. Game trở về bản gốc.", Color.FromArgb(206, 218, 232));
             }
-            else SetStatus("Không tìm thấy bản sao lưu để khôi phục.", Color.FromArgb(226, 84, 96));
+            else SetStatus("Game chưa được Việt hóa, không có gì để gỡ.", Color.FromArgb(206, 218, 232));
+            RefreshButtonState();
         }
         catch (Exception ex)
         {
-            SetStatus("Lỗi khi khôi phục: " + ex.Message, Color.FromArgb(226, 84, 96));
+            SetStatus("Lỗi khi gỡ: " + ex.Message, Color.FromArgb(226, 84, 96));
         }
     }
 
