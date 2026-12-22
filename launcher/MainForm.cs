@@ -174,7 +174,7 @@ public sealed class MainForm : Form
 
         statusLabel = MakeLabel("Sẵn sàng.", 42, 288, 636, 22, new Font("Segoe UI", 10f), Color.FromArgb(206, 218, 232));
 
-        notesCaption = MakeLabel("NỘI DUNG BẢN VÁ", 42, 318, 300, 18, new Font("Segoe UI", 8.5f, FontStyle.Bold), Color.FromArgb(236, 188, 92));
+        notesCaption = MakeLabel("CÓ GÌ MỚI", 42, 318, 300, 18, new Font("Segoe UI", 8.5f, FontStyle.Bold), Color.FromArgb(236, 188, 92));
         notesBox = new TextBox();
         notesBox.Multiline = true;
         notesBox.ReadOnly = true;
@@ -329,10 +329,9 @@ public sealed class MainForm : Form
             BeginWork("check");
             return;
         }
-        if (latest == null) { BeginWork("check"); return; }
         if (Updater.IsGameRunning())
         {
-            SetStatus("Hãy tắt game trước khi cập nhật.", Color.FromArgb(226, 84, 96));
+            SetStatus("Hãy tắt game trước khi cài.", Color.FromArgb(226, 84, 96));
             return;
         }
         BeginWork("update");
@@ -396,9 +395,11 @@ public sealed class MainForm : Form
         worker.RunWorkerAsync(mode);
     }
 
+    // Kết quả: [chế độ, manifest hoặc null, đã cài (bool), thông tin (phiên bản đã cài hoặc lỗi)].
     void OnWorkerDoWork(object sender, DoWorkEventArgs e)
     {
         string mode = (string)e.Argument;
+        Manifest m = null;
         try
         {
             string text;
@@ -408,21 +409,44 @@ public sealed class MainForm : Form
                 wc.Headers["User-Agent"] = "WSLauncher";
                 text = wc.DownloadString(Updater.ManifestUrl);
             }
-            var m = Updater.ParseManifest(text);
-            if (mode == "check") { e.Result = new object[] { mode, m, false }; return; }
+            m = Updater.ParseManifest(text);
+        }
+        catch (Exception)
+        {
+            m = null; // Không có mạng: vẫn cài được bản nhúng sẵn.
+        }
 
-            bool newer = Updater.IsNewer(m.Ver, Updater.ReadConfig("installed") ?? "0.0");
-            if (!newer) { e.Result = new object[] { mode, m, false }; return; }
+        if (mode == "check") { e.Result = new object[] { mode, m, false, null }; return; }
 
+        try
+        {
             string work = Path.Combine(Updater.ConfigDir, "work");
-            string ready = Updater.Download(m, work, delegate(int p) { worker.ReportProgress(p); });
+            string ready = null;
+            string source = null;
+            if (m != null)
+            {
+                try
+                {
+                    ready = Updater.Download(m, work, delegate(int p) { worker.ReportProgress(p); });
+                    source = m.Ver;
+                }
+                catch (Exception)
+                {
+                    ready = null; // Tải lỗi thì dùng bản nhúng sẵn.
+                }
+            }
+            if (ready == null)
+            {
+                ready = Updater.ExtractEmbedded(work);
+                source = "nhúng sẵn";
+            }
             Updater.Install(ready, gameDir);
             File.Delete(ready);
-            e.Result = new object[] { mode, m, true };
+            e.Result = new object[] { mode, m, true, source };
         }
         catch (Exception ex)
         {
-            e.Result = new object[] { mode, null, ex.Message };
+            e.Result = new object[] { mode, m, false, ex.Message };
         }
     }
 
@@ -432,36 +456,41 @@ public sealed class MainForm : Form
         var r = (object[])e.Result;
         string mode = (string)r[0];
         var m = r[1] as Manifest;
-        if (m == null)
+        bool ok = (bool)r[2];
+        string info = r[3] as string;
+
+        if (m != null)
+        {
+            latest = m;
+            latestValue.Text = "v" + m.Ver;
+            notesBox.Text = m.Notes ?? "";
+        }
+        else
         {
             latest = null;
-            latestValue.Text = "Không kết nối được";
-            SetStatus("Lỗi: " + (string)r[2], Color.FromArgb(226, 84, 96));
-            SetUpdateButton("Thử lại", true, true);
-            return;
+            latestValue.Text = "Không có mạng";
         }
-        latest = m;
-        latestValue.Text = "v" + m.Ver;
-        notesBox.Text = m.Notes ?? "";
 
         if (mode == "check")
         {
             if (!Updater.LooksLikeGameDir(gameDir)) SetStatus("Chưa chọn thư mục game.", Color.FromArgb(236, 188, 92));
+            else if (m == null) SetStatus("Không kết nối được máy chủ. Vẫn có thể cài bản có sẵn.", Color.FromArgb(206, 218, 232));
             else SetStatus("Đã kiểm tra máy chủ.", Color.FromArgb(206, 218, 232));
             RefreshButtonState();
             return;
         }
-        if (r[2] is bool && (bool)r[2])
+
+        if (ok)
         {
-            Updater.WriteConfig("installed", m.Ver);
-            installedValue.Text = "v" + m.Ver;
+            Updater.WriteConfig("installed", info);
+            installedValue.Text = info == "nhúng sẵn" ? "Bản có sẵn" : "v" + info;
             bar.Value = 100;
-            SetStatus("Đã cài bản v" + m.Ver + ". Khởi động game để chơi.", Color.FromArgb(236, 188, 92));
+            SetStatus("Cài đặt xong. Khởi động game để chơi.", Color.FromArgb(236, 188, 92));
         }
         else
         {
-            bar.Value = 100;
-            SetStatus("Bạn đã có bản mới nhất.", Color.FromArgb(206, 218, 232));
+            bar.Value = 0;
+            SetStatus("Lỗi: " + info, Color.FromArgb(226, 84, 96));
         }
         RefreshButtonState();
     }
@@ -470,17 +499,14 @@ public sealed class MainForm : Form
     void RefreshButtonState()
     {
         if (!Updater.LooksLikeGameDir(gameDir)) { SetUpdateButton("Chọn thư mục game", true, true); return; }
-        if (latest == null) { SetUpdateButton("Thử lại", true, true); return; }
-        bool newer = Updater.IsNewer(latest.Ver, Updater.ReadConfig("installed") ?? "0.0");
-        if (newer) SetUpdateButton("Cập nhật lên v" + latest.Ver, true, true);
-        else SetUpdateButton("Đã là bản mới nhất", false, false);
+        SetUpdateButton("Cài đặt Việt hóa", true, true);
     }
 
     void SetBusy(bool busy)
     {
         if (busy)
         {
-            btnUpdate.Text = "Đang cập nhật...";
+            btnUpdate.Text = "Đang cài đặt...";
             btnUpdate.Enabled = false;
         }
         btnFolder.Enabled = !busy;

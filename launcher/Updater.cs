@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Net;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -39,7 +40,7 @@ public static class Updater
                 case "url": m.Url = val; break;
                 case "sha256": m.Sha256 = val.ToLowerInvariant(); break;
                 case "size": long.TryParse(val, out m.Size); break;
-                case "notes": m.Notes = val.Replace("\\n", "\n"); break;
+                case "notes": m.Notes = val.Replace("\\n", "\r\n"); break;
             }
         }
         if (string.IsNullOrEmpty(m.Ver) || string.IsNullOrEmpty(m.Url) || string.IsNullOrEmpty(m.Sha256))
@@ -96,6 +97,19 @@ public static class Updater
         File.Copy(part, ready, true);
         File.Delete(part);
         return ready;
+    }
+
+    // Lấy bản vá nhúng sẵn trong exe (xem build.ps1), ghi ra thư mục làm việc để cài.
+    public static string ExtractEmbedded(string workDir)
+    {
+        Directory.CreateDirectory(workDir);
+        var outPath = Path.Combine(workDir, PakName);
+        using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("WSLauncher.patch.pak"))
+        {
+            if (s == null) throw new InvalidDataException("Exe này không có bản vá nhúng sẵn.");
+            using (var f = File.Create(outPath)) s.CopyTo(f);
+        }
+        return outPath;
     }
 
     public static bool IsGameRunning()

@@ -1,6 +1,10 @@
 # WS Launcher
 
-Trình cập nhật cho bản Việt hóa Wandering Sword. Mở ra sẽ kiểm tra phiên bản mới trên máy chủ, và khi bấm **Cập nhật ngay** thì tải file pak, kiểm SHA-256, sao lưu bản gốc rồi ghi đè.
+Trình cài đặt Việt hóa Wandering Sword, chỉ cần một file `WSLauncher.exe`.
+
+**Cách dùng:** mở exe, chọn thư mục cài game (thư mục có `JH.exe`), bấm **Cài đặt Việt hóa**. Trình tự lấy bản mới nhất nếu có mạng, không có mạng thì dùng bản có sẵn trong exe. Không cần biết phiên bản game. Tắt game trước khi cài.
+
+Bản gốc được sao lưu một lần, nút **Khôi phục bản gốc** sẽ trả lại như cũ.
 
 ## Cách hoạt động
 

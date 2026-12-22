@@ -1,6 +1,6 @@
 ﻿# Tự sinh bởi launcher\build.ps1. Không sửa tay.
 version=1.24.32.1
-url=https://github.com/CongTuDanhNguoi/WS/releases/download/v1.24.32.1/Wandering_Sword-WindowsNoEditor_P.pak
+url=https://github.com/CongTuDanhNguoi/WS-VIETHOA/releases/download/v1.24.32.1/Wandering_Sword-WindowsNoEditor_P.pak
 sha256=94c90fb16a046bcacd6f2c840db93518cb34e09a2f10e24b5148cd95c576f867
 size=5093621
-notes=Bản Việt hóa 1.24.32.1.\nGiao diện mới, tự kiểm tra và tải bản vá.
+notes=Bản Việt hóa 1.24.32.1.\nCài một lần là xong.
