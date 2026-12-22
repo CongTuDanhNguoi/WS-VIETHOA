@@ -19,9 +19,10 @@ if (-not $Url.StartsWith('https://')) { throw 'Url phải bắt đầu bằng ht
 $exe = Join-Path $here 'WSLauncher.exe'
 # Nhúng ảnh nền và file pak vào exe, để chỉ cần một file exe duy nhất.
 $bg = Join-Path $here 'assets\background.png'
+$ico = Join-Path $here 'assets\app.ico'
 & $csc /nologo /target:winexe /optimize+ /platform:anycpu `
     /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Core.dll `
-    "/resource:$bg,WSLauncher.bg.png" "/resource:$Pak,WSLauncher.patch.pak" `
+    "/win32icon:$ico" "/resource:$bg,WSLauncher.bg.png" "/resource:$Pak,WSLauncher.patch.pak" `
     /out:$exe (Join-Path $here 'Updater.cs') (Join-Path $here 'MainForm.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Biên dịch thất bại.' }
 
