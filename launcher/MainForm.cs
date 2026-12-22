@@ -417,7 +417,7 @@ public sealed class MainForm : Form
         if (!Updater.LooksLikeGameDir(gameDir))
         {
             gameDir = null;
-            notesBox.Text = "Bấm \"Chọn thư mục game\" và chọn thư mục cài đặt Wandering Sword (thư mục có file JH.exe).";
+            notesBox.Text = "Bấm \"Chọn thư mục game\" rồi chọn thư mục có file JH.exe.";
             SetStatus("Chưa chọn thư mục game.", Color.FromArgb(236, 188, 92));
             SetUpdateButton("Chọn thư mục game", true, true);
         }
@@ -533,8 +533,8 @@ public sealed class MainForm : Form
             {
                 wc.Encoding = Encoding.UTF8;
                 wc.Headers["User-Agent"] = "WSLauncher";
-                // Thêm tham số thời gian để không lấy bản đệm cũ của GitHub.
-                text = wc.DownloadString(Updater.ManifestUrl + "?t=" + DateTime.UtcNow.Ticks);
+                wc.Headers["Accept"] = "application/vnd.github.raw";
+                text = wc.DownloadString(Updater.ManifestUrl);
             }
             m = Updater.ParseManifest(text);
         }
