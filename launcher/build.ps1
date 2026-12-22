@@ -39,7 +39,7 @@ $lines = @(
     "size=$size",
     "notes=$notesOneLine"
 )
-$manifest = Join-Path $here 'version.txt'
+$manifest = Join-Path $here 'manifest.txt'
 Set-Content -LiteralPath $manifest -Value $lines -Encoding UTF8
 Write-Output "Đã tạo $manifest"
 Write-Output "  version=$Version size=$size sha256=$hash"

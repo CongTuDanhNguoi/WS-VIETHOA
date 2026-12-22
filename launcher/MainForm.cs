@@ -533,7 +533,8 @@ public sealed class MainForm : Form
             {
                 wc.Encoding = Encoding.UTF8;
                 wc.Headers["User-Agent"] = "WSLauncher";
-                text = wc.DownloadString(Updater.ManifestUrl);
+                // Thêm tham số thời gian để không lấy bản đệm cũ của GitHub.
+                text = wc.DownloadString(Updater.ManifestUrl + "?t=" + DateTime.UtcNow.Ticks);
             }
             m = Updater.ParseManifest(text);
         }
