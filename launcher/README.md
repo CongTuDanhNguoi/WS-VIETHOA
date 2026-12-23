@@ -20,7 +20,7 @@ Thiết kế giao diện và luồng: [THIET_KE.md](THIET_KE.md).
 ## Biên dịch và phát hành
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File launcher\build.ps1 -Version 1.24.32.6 -Pak <đường dẫn pak> -Url <đường dẫn https của asset> -Notes "Ghi chú"
+powershell -ExecutionPolicy Bypass -File launcher\build.ps1 -Version 1.24.32.7 -Pak <đường dẫn pak> -Url <đường dẫn https của asset> -Notes "Ghi chú"
 ```
 
 Script ghi `manifest.txt` rồi biên dịch exe bằng `csc.exe` có sẵn của .NET Framework 4.x. Không sửa `manifest.txt` bằng tay. `version` phải là số kiểu `1.2.3.4`.
