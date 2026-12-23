@@ -1,6 +1,6 @@
 ﻿# Tự sinh bởi launcher\build.ps1. Không sửa tay.
-version=1.24.32.5
-url=https://github.com/CongTuDanhNguoi/WS-VIETHOA/releases/download/v1.24.32.5/Wandering_Sword-WindowsNoEditor_P.pak
-sha256=7656e5f9641a1c3e93695d735b1ac4ae8c66a3ccacbf4246516e5cca24b190f4
-size=77342603
-notes=Sửa lỗi văng game khi chọn tiếng Việt.
+version=1.24.32.6
+url=https://github.com/CongTuDanhNguoi/WS-VIETHOA/releases/download/v1.24.32.6/Wandering_Sword-WindowsNoEditor_P.pak
+sha256=63cdc5f10a69a452e122930edd72e32052dc64b4ad1ebf1fa2d0a6ed6c53a07b
+size=77342001
+notes=Việt hóa màn chiến đấu, sửa cách gọi tên nhân vật (Thanh Hư đạo trưởng).
