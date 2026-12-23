@@ -1,12 +1,13 @@
 using System;
-using System.ComponentModel;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.IO;
 using System.Net;
 using System.Reflection;
 using System.Runtime.InteropServices;
-using System.Text;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 static class Program
@@ -17,79 +18,40 @@ static class Program
     [STAThread]
     static void Main()
     {
-        // Không khai báo DPI thì Windows phóng to bitmap ở màn hình có tỉ lệ 125%+, gây mờ, sọc và khuyết nút.
+        // Không khai báo DPI thì Windows phóng to bitmap ở màn hình 125%+, gây mờ.
         try { SetProcessDPIAware(); } catch (Exception) { }
         ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
+        using (var g = Graphics.FromHwnd(IntPtr.Zero)) Ui.K = g.DpiX / 96f;
         try { Application.Run(new MainForm()); }
         catch (Exception ex) { MessageBox.Show(ex.ToString(), "WS Launcher - lỗi khởi động"); }
     }
 }
 
-// Nút dạng viên thuốc, vẽ tay. Nhận phím Tab, Enter, Space.
-public sealed class PillButton : Control
+// Hệ thiết kế (xem THIET_KE.md). Khung và chữ nhân cùng hệ số K, nên chữ không bao giờ to hơn khung.
+static class Ui
 {
-    public bool Primary;
-    bool hover;
+    public static float K = 1f;
 
-    public PillButton()
+    public static readonly Color Ink = Color.FromArgb(8, 11, 18);
+    public static readonly Color Text = Color.FromArgb(243, 246, 251);
+    public static readonly Color Muted = Color.FromArgb(180, 193, 211);
+    public static readonly Color Blade = Color.FromArgb(191, 227, 250);
+    public static readonly Color Gold = Color.FromArgb(236, 188, 92);
+    public static readonly Color Error = Color.FromArgb(255, 138, 138);
+
+    public static int Px(float v) { return (int)Math.Round(v * K); }
+    public static Rectangle Box(float x, float y, float w, float h) { return new Rectangle(Px(x), Px(y), Px(w), Px(h)); }
+    public static Font Font(string family, float px, FontStyle style = FontStyle.Regular) { return new Font(family, px * K, style, GraphicsUnit.Pixel); }
+
+    public static readonly TextFormatFlags Line = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter;
+    public static readonly TextFormatFlags Wrap = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak;
+
+    public static GraphicsPath Round(RectangleF r, float radius)
     {
-        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw | ControlStyles.Selectable | ControlStyles.SupportsTransparentBackColor, true);
-        BackColor = Color.Transparent;
-        Font = new Font("Segoe UI Semibold", 10f);
-    }
-
-    protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
-    protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
-    protected override void OnEnabledChanged(EventArgs e) { Cursor = Enabled ? Cursors.Hand : Cursors.Default; Invalidate(); base.OnEnabledChanged(e); }
-    protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
-    protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
-
-    protected override void OnKeyDown(KeyEventArgs e)
-    {
-        if (Enabled && (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Space)) { OnClick(EventArgs.Empty); e.Handled = true; }
-        base.OnKeyDown(e);
-    }
-
-    protected override void OnPaint(PaintEventArgs e)
-    {
-        var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        var r = new Rectangle(0, 0, Width - 1, Height - 1);
-        using (var path = Rounded(r, Height / 2))
-        {
-            if (!Enabled)
-            {
-                using (var b = new SolidBrush(Color.FromArgb(150, 20, 26, 40))) g.FillPath(b, path);
-                using (var pen = new Pen(Color.FromArgb(60, 255, 255, 255), 1f)) g.DrawPath(pen, path);
-            }
-            else if (Primary)
-            {
-                var top = hover ? Color.FromArgb(250, 216, 128) : Color.FromArgb(236, 188, 92);
-                var bot = hover ? Color.FromArgb(218, 156, 66) : Color.FromArgb(192, 130, 48);
-                using (var b = new LinearGradientBrush(r, top, bot, 90f)) g.FillPath(b, path);
-            }
-            else
-            {
-                using (var b = new SolidBrush(hover ? Color.FromArgb(170, 40, 50, 74) : Color.FromArgb(140, 16, 22, 36))) g.FillPath(b, path);
-                using (var pen = new Pen(hover ? Color.FromArgb(236, 188, 92) : Color.FromArgb(110, 150, 170, 200), 1f)) g.DrawPath(pen, path);
-            }
-            if (Focused)
-            {
-                var fr = new Rectangle(3, 3, Width - 7, Height - 7);
-                using (var p2 = Rounded(fr, (Height - 7) / 2))
-                using (var pen = new Pen(Color.FromArgb(200, 250, 230, 170), 1f)) g.DrawPath(pen, p2);
-            }
-        }
-        Color fg = !Enabled ? Color.FromArgb(120, 136, 160) : Primary ? Color.FromArgb(24, 16, 8) : Color.FromArgb(236, 240, 248);
-        TextRenderer.DrawText(g, Text, Font, r, fg, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
-    }
-
-    internal static GraphicsPath Rounded(Rectangle r, int radius)
-    {
+        float d = Math.Min(radius * 2, Math.Min(r.Width, r.Height));
         var p = new GraphicsPath();
-        int d = Math.Max(2, radius * 2);
         p.AddArc(r.X, r.Y, d, d, 180, 90);
         p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
         p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
@@ -97,553 +59,520 @@ public sealed class PillButton : Control
         p.CloseFigure();
         return p;
     }
-}
 
-// Hộp thoại ủng hộ: mã QR trên nền trắng, thông tin ngân hàng và nút sao chép số tài khoản.
-public sealed class DonateForm : Form
-{
-    const string BankName = "VietinBank";
-    const string AccountName = "NGUYEN VO THANH BAO";
-    const string AccountNo = "109874900994";
-
-    PillButton copyButton;
-
-    public DonateForm()
+    public static Image Resource(string name)
     {
-        FormBorderStyle = FormBorderStyle.None;
-        StartPosition = FormStartPosition.CenterParent;
-        ClientSize = new Size(560, 390);
-        BackColor = Color.FromArgb(10, 14, 24);
-        ShowInTaskbar = false;
-        KeyPreview = true;
-        KeyDown += delegate(object s, KeyEventArgs e) { if (e.KeyCode == Keys.Escape) Close(); };
-        Paint += delegate(object s, PaintEventArgs e)
-        {
-            using (var pen = new Pen(Color.FromArgb(180, 236, 188, 92), 1f))
-                e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
-        };
-
-        var title = MakeText("Ủng hộ tác giả", 36, 28, 480, 40, new Font("Segoe UI Semibold", 20f), Color.FromArgb(236, 188, 92));
-        var sub = MakeText("Launcher này miễn phí. Nếu bạn thấy hữu ích, một lần ủng hộ nhỏ sẽ giúp mình làm tiếp bản Việt hóa.", 36, 72, 490, 44, new Font("Segoe UI", 10f), Color.FromArgb(176, 194, 216));
-
-        var qrPanel = new Panel();
-        qrPanel.BackColor = Color.White;
-        qrPanel.SetBounds(36, 130, 224, 224);
-        var qr = new PictureBox();
-        qr.Image = LoadQr();
-        qr.SizeMode = PictureBoxSizeMode.Zoom;
-        qr.SetBounds(10, 10, 204, 204);
-        qrPanel.Controls.Add(qr);
-
-        var bankCap = MakeText("NGÂN HÀNG", 298, 130, 230, 18, new Font("Segoe UI", 8.5f, FontStyle.Bold), Color.FromArgb(236, 188, 92));
-        var bankVal = MakeText(BankName, 298, 150, 230, 26, new Font("Segoe UI Semibold", 13f), Color.FromArgb(240, 244, 250));
-        var nameCap = MakeText("CHỦ TÀI KHOẢN", 298, 186, 230, 18, new Font("Segoe UI", 8.5f, FontStyle.Bold), Color.FromArgb(236, 188, 92));
-        var nameVal = MakeText(AccountName, 298, 206, 240, 26, new Font("Segoe UI Semibold", 12f), Color.FromArgb(240, 244, 250));
-        var noCap = MakeText("SỐ TÀI KHOẢN", 298, 242, 230, 18, new Font("Segoe UI", 8.5f, FontStyle.Bold), Color.FromArgb(236, 188, 92));
-        var noVal = MakeText(AccountNo, 298, 262, 240, 30, new Font("Consolas", 15f, FontStyle.Bold), Color.FromArgb(250, 244, 232));
-
-        copyButton = new PillButton();
-        copyButton.Text = "Sao chép số tài khoản";
-        copyButton.Primary = true;
-        copyButton.SetBounds(298, 304, 220, 40);
-        copyButton.Click += delegate
-        {
-            Clipboard.SetText(AccountNo);
-            copyButton.Text = "Đã sao chép";
-        };
-
-        var hint = MakeText("Mở app ngân hàng, chọn quét mã QR để chuyển khoản.", 36, 362, 490, 20, new Font("Segoe UI", 9f), Color.FromArgb(140, 158, 184));
-
-        var close = MakeText("×", 520, 6, 36, 36, new Font("Segoe UI", 16f), Color.FromArgb(176, 194, 216));
-        close.TextAlign = ContentAlignment.MiddleCenter;
-        close.Cursor = Cursors.Hand;
-        close.Click += delegate { Close(); };
-
-        Controls.Add(title);
-        Controls.Add(sub);
-        Controls.Add(qrPanel);
-        Controls.Add(bankCap);
-        Controls.Add(bankVal);
-        Controls.Add(nameCap);
-        Controls.Add(nameVal);
-        Controls.Add(noCap);
-        Controls.Add(noVal);
-        Controls.Add(copyButton);
-        Controls.Add(hint);
-        Controls.Add(close);
-    }
-
-    static Image LoadQr()
-    {
-        using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("WSLauncher.donate_qr.png"))
-        {
-            if (s == null) return null;
-            using (var img = Image.FromStream(s)) return new Bitmap(img);
-        }
-    }
-
-    static Label MakeText(string text, int x, int y, int w, int h, Font font, Color color)
-    {
-        var l = new Label();
-        l.Text = text;
-        l.Font = font;
-        l.ForeColor = color;
-        l.BackColor = Color.Transparent;
-        l.SetBounds(x, y, w, h);
-        return l;
+        using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream(name))
+        using (var img = Image.FromStream(s)) return new Bitmap(img);
     }
 }
 
-// Thanh tiến trình: vàng sang đỏ thẫm, có viền sáng.
-public sealed class GlowBar : Control
+public enum BtnKind { Blade, Gold, Link, Close, Minimize }
+
+// Nút vẽ tay: chuột, Tab, Enter, Space, có viền focus.
+public sealed class Btn : Control, IButtonControl
 {
-    int value;
-    public int Value
+    readonly BtnKind kind;
+    bool hover, down;
+
+    public Btn(BtnKind kind, string text, EventHandler click)
     {
-        get { return value; }
-        set { this.value = Math.Max(0, Math.Min(100, value)); Invalidate(); }
+        this.kind = kind;
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.Selectable, true);
+        SetStyle(ControlStyles.StandardDoubleClick, false);
+        Font = kind == BtnKind.Blade ? Ui.Font("Segoe UI", 17, FontStyle.Bold) : Ui.Font("Segoe UI Semibold", 14);
+        Cursor = Cursors.Hand;
+        AccessibleRole = AccessibleRole.PushButton;
+        Text = text;
+        Click += click;
     }
 
-    public GlowBar()
+    public DialogResult DialogResult { get; set; }
+    public void NotifyDefault(bool value) { }
+    public void PerformClick() { if (Enabled && Visible) OnClick(EventArgs.Empty); }
+
+    public int TextWidth { get { return TextRenderer.MeasureText(Text, Font, Size.Empty, Ui.Line).Width; } }
+
+    protected override void OnTextChanged(EventArgs e) { AccessibleName = Text; Invalidate(); base.OnTextChanged(e); }
+    protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { hover = down = false; Invalidate(); base.OnMouseLeave(e); }
+    protected override void OnMouseDown(MouseEventArgs e) { down = true; Focus(); Invalidate(); base.OnMouseDown(e); }
+    protected override void OnMouseUp(MouseEventArgs e) { down = false; Invalidate(); base.OnMouseUp(e); }
+    protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+    protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+    protected override void OnKeyDown(KeyEventArgs e)
     {
-        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
-        BackColor = Color.Transparent;
+        if (e.KeyCode == Keys.Space) { PerformClick(); e.Handled = true; }
+        base.OnKeyDown(e);
     }
 
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
+        var form = (MainForm)Parent;
+        g.DrawImageUnscaled(form.Backdrop, -Left, -Top);
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        var track = new Rectangle(0, 0, Width - 1, Height - 1);
-        using (var path = PillButton.Rounded(track, Height / 2))
-        using (var b = new SolidBrush(Color.FromArgb(170, 12, 16, 26))) g.FillPath(b, path);
-        int w = (int)Math.Round((Width - 1) * value / 100.0);
-        if (w > 4)
+        var r = new RectangleF(1.5f, 1.5f, Width - 3, Height - 3);
+        float radius = Ui.Px(6);
+
+        if (kind == BtnKind.Blade || kind == BtnKind.Gold)
         {
-            var fill = new Rectangle(0, 0, w, Height - 1);
-            using (var path = PillButton.Rounded(fill, Height / 2))
-            using (var b = new LinearGradientBrush(fill, Color.FromArgb(236, 188, 92), Color.FromArgb(200, 50, 62), 0f))
-                g.FillPath(b, path);
-            using (var glow = new Pen(Color.FromArgb(80, 255, 230, 170), 3f)) g.DrawLine(glow, 3, 2, w - 3, 2);
+            var c = kind == BtnKind.Blade ? Ui.Blade : Ui.Gold;
+            if (down) c = ControlPaint.Dark(c, 0.02f);
+            else if (hover) c = ControlPaint.Light(c, 0.6f);
+            using (var path = Ui.Round(r, radius))
+            using (var b = new SolidBrush(c)) g.FillPath(b, path);
+            TextRenderer.DrawText(g, Text, Font, ClientRectangle, Ui.Ink, Ui.Line | TextFormatFlags.HorizontalCenter);
         }
+        else if (kind == BtnKind.Link)
+        {
+            if (hover) using (var path = Ui.Round(r, radius)) using (var b = new SolidBrush(Color.FromArgb(down ? 50 : 30, 255, 255, 255))) g.FillPath(b, path);
+            TextRenderer.DrawText(g, Text, Font, ClientRectangle, hover ? Ui.Text : Ui.Blade, Ui.Line | TextFormatFlags.HorizontalCenter);
+        }
+        else
+        {
+            if (hover) using (var path = Ui.Round(r, radius)) using (var b = new SolidBrush(kind == BtnKind.Close ? Color.FromArgb(200, 50, 60) : Color.FromArgb(40, 255, 255, 255))) g.FillPath(b, path);
+            float cx = Width / 2f, cy = Height / 2f, a = Ui.Px(5);
+            using (var pen = new Pen(Ui.Text, Math.Max(1.4f, 1.4f * Ui.K)))
+            {
+                if (kind == BtnKind.Minimize) g.DrawLine(pen, cx - a, cy, cx + a, cy);
+                else { g.DrawLine(pen, cx - a, cy - a, cx + a, cy + a); g.DrawLine(pen, cx - a, cy + a, cx + a, cy - a); }
+            }
+        }
+
+        if (Focused && ShowFocusCues)
+            using (var path = Ui.Round(r, radius)) using (var pen = new Pen(Ui.Text, 2f)) g.DrawPath(pen, path);
     }
 }
 
 public sealed class MainForm : Form
 {
-    const string GameTitle = "WANDERING SWORD";
-    const string Subtitle = "Bản Việt hóa";
+    enum State { Searching, NoGame, Ready, Update, Installed, Working, Error, Donate }
 
-    Label subLabel, closeLabel, installedCaption, installedValue, latestCaption, latestValue, statusLabel, notesCaption, titleLabel;
-    Label notesBox;
-    GlowBar bar;
-    PillButton btnUpdate, btnFolder, btnRestore, btnDonate;
-    BackgroundWorker worker;
-    Image background;
-    Manifest latest;
-    string gameDir;
+    const int W = 880, H = 520, X = 40;
+    const string BankName = "VietinBank", AccountName = "NGUYEN VO THANH BAO", AccountNo = "109874900994";
+
+    readonly Image art = Ui.Resource("WSLauncher.bg.png"), qr = Ui.Resource("WSLauncher.donate_qr.png");
+    readonly Font brandFont = Ui.Font("Palatino Linotype", 24, FontStyle.Bold), headFont = Ui.Font("Palatino Linotype", 36, FontStyle.Bold);
+    readonly Font bodyFont = Ui.Font("Segoe UI", 16), smallFont = Ui.Font("Segoe UI", 13), valueFont = Ui.Font("Segoe UI Semibold", 19);
+
+    readonly Btn primary, secondary, donate, back, copy, folder, reinstall, remove, close, minimize;
+    readonly Timer sweep = new Timer { Interval = 30 };
+    readonly Manifest embedded = Updater.Embedded();
+
+    State state = State.Searching, beforeDonate;
+    Manifest online;
+    string gameDir, installed, body = "", notice = "";
+    int percent = -1; // -1: chưa biết tiến độ, thanh chạy qua lại.
+    float phase;
+
+    // Toàn bộ phần tĩnh vẽ sẵn vào đây. Nút lấy lại đúng mảng nền phía dưới nó.
+    internal Bitmap Backdrop;
+
+    Manifest Newest { get { return online != null && Updater.IsNewer(online.Ver, embedded.Ver) ? online : embedded; } }
 
     public MainForm()
     {
         Text = "WS Launcher";
         try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch (Exception) { }
+        AutoScaleMode = AutoScaleMode.None;
         FormBorderStyle = FormBorderStyle.None;
+        MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(720, 460);
-        BackColor = Color.FromArgb(10, 14, 24);
-        DoubleBuffered = true;
-        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+        ClientSize = new Size(Ui.Px(W), Ui.Px(H));
+        BackColor = Ui.Ink;
+        KeyPreview = true;
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
 
-        background = LoadBackground();
+        primary = Add(BtnKind.Blade, "", delegate { OnPrimary(); });
+        secondary = Add(BtnKind.Link, "", delegate { if (state == State.Update) Play(); else ChooseGame(); });
+        folder = Add(BtnKind.Link, "Đổi thư mục", delegate { ChooseGame(); });
+        reinstall = Add(BtnKind.Link, "Cài lại", delegate { Install(); });
+        remove = Add(BtnKind.Link, "Gỡ Việt hóa", delegate { RemovePatch(); });
+        copy = Add(BtnKind.Gold, "Sao chép số tài khoản", delegate { CopyAccount(); });
+        back = Add(BtnKind.Link, "Quay lại", delegate { Show(beforeDonate); });
+        donate = Add(BtnKind.Gold, "Ủng hộ tác giả", delegate { beforeDonate = state; Show(State.Donate); });
+        minimize = Add(BtnKind.Minimize, "Thu nhỏ", delegate { WindowState = FormWindowState.Minimized; });
+        close = Add(BtnKind.Close, "Đóng", delegate { Close(); });
 
-        titleLabel = MakeLabel(GameTitle, 42, 44, 600, 50, new Font("Segoe UI Semibold", 28f), Color.FromArgb(250, 244, 232));
-        subLabel = MakeLabel(Subtitle, 44, 96, 600, 24, new Font("Segoe UI", 10.5f), Color.FromArgb(176, 194, 216));
-        closeLabel = MakeLabel("×", 672, 8, 36, 36, new Font("Segoe UI", 16f), Color.FromArgb(176, 194, 216));
-        closeLabel.TextAlign = ContentAlignment.MiddleCenter;
-        closeLabel.Cursor = Cursors.Hand;
-        closeLabel.Click += delegate { Close(); };
-        closeLabel.MouseEnter += delegate { closeLabel.ForeColor = Color.FromArgb(226, 84, 96); };
-        closeLabel.MouseLeave += delegate { closeLabel.ForeColor = Color.FromArgb(176, 194, 216); };
+        donate.Bounds = Ui.Box(616, 14, 152, 40);
+        minimize.Bounds = Ui.Box(780, 14, 40, 40);
+        close.Bounds = Ui.Box(824, 14, 40, 40);
+        copy.Bounds = Ui.Box(372, 396, 232, 48);
+        back.Bounds = Ui.Box(616, 396, 100, 48);
 
-        installedCaption = MakeLabel("PHIÊN BẢN ĐÃ CÀI", 42, 166, 300, 18, new Font("Segoe UI", 8.5f, FontStyle.Bold), Color.FromArgb(236, 188, 92));
-        installedValue = MakeLabel("Đang đọc...", 42, 186, 300, 30, new Font("Segoe UI Semibold", 14f), Color.FromArgb(240, 244, 250));
-        latestCaption = MakeLabel("MỚI NHẤT TRÊN MÁY CHỦ", 372, 166, 300, 18, new Font("Segoe UI", 8.5f, FontStyle.Bold), Color.FromArgb(236, 188, 92));
-        latestValue = MakeLabel("Đang kiểm tra...", 372, 186, 300, 30, new Font("Segoe UI Semibold", 14f), Color.FromArgb(240, 244, 250));
-
-        bar = new GlowBar();
-        bar.SetBounds(42, 270, 636, 10);
-
-        statusLabel = MakeLabel("Sẵn sàng.", 42, 288, 636, 22, new Font("Segoe UI", 10f), Color.FromArgb(206, 218, 232));
-
-        notesCaption = MakeLabel("CÓ GÌ MỚI", 42, 318, 300, 18, new Font("Segoe UI", 8.5f, FontStyle.Bold), Color.FromArgb(236, 188, 92));
-        // Label thay cho TextBox: không có con trỏ, không có focus, không bôi đen chữ.
-        notesBox = new Label();
-        notesBox.AutoSize = false;
-        notesBox.Padding = new Padding(4, 4, 4, 4);
-        notesBox.BackColor = Color.FromArgb(14, 18, 30);
-        notesBox.ForeColor = Color.FromArgb(222, 230, 242);
-        notesBox.Font = new Font("Segoe UI", 10f);
-        notesBox.SetBounds(42, 340, 636, 50);
-
-        btnUpdate = new PillButton { Text = "Đang kiểm tra...", Primary = true, Enabled = false };
-        btnUpdate.SetBounds(42, 404, 300, 42);
-        btnUpdate.Click += delegate { OnUpdateClicked(); };
-
-        btnFolder = new PillButton { Text = "Đổi thư mục game" };
-        btnFolder.SetBounds(356, 404, 180, 42);
-        btnFolder.Click += delegate { PickGameFolder(true); };
-
-        btnRestore = new PillButton { Text = "Gỡ Việt hóa" };
-        btnRestore.SetBounds(548, 404, 130, 42);
-        btnRestore.Click += delegate { OnRestoreClicked(); };
-
-        btnDonate = new PillButton { Text = "Ủng hộ tác giả", Primary = true };
-        btnDonate.SetBounds(492, 8, 170, 36);
-        btnDonate.Click += delegate
-        {
-            using (var f = new DonateForm()) f.ShowDialog(this);
-        };
-
-        Controls.Add(titleLabel);
-        Controls.Add(subLabel);
-        Controls.Add(closeLabel);
-        Controls.Add(installedCaption);
-        Controls.Add(installedValue);
-        Controls.Add(latestCaption);
-        Controls.Add(latestValue);
-        Controls.Add(statusLabel);
-        Controls.Add(notesCaption);
-        Controls.Add(notesBox);
-        Controls.Add(btnUpdate);
-        Controls.Add(btnFolder);
-        Controls.Add(btnRestore);
-        Controls.Add(btnDonate);
-
-        MouseDown += OnDragStart;
-        titleLabel.MouseDown += OnDragStart;
-        subLabel.MouseDown += OnDragStart;
-
-        worker = new BackgroundWorker();
-        worker.WorkerReportsProgress = true;
-        worker.DoWork += OnWorkerDoWork;
-        worker.ProgressChanged += delegate(object s, ProgressChangedEventArgs e)
-        {
-            bar.Value = e.ProgressPercentage;
-            SetStatus("Đang tải bản vá... " + e.ProgressPercentage + "%", Color.FromArgb(206, 218, 232));
-        };
-        worker.RunWorkerCompleted += OnWorkerCompleted;
-
-        Load += delegate { OnLoaded(); };
+        sweep.Tick += delegate { phase = (phase + 0.018f) % 1f; Invalidate(BarArea()); };
+        Show(State.Searching);
     }
 
-    static Image LoadBackground()
+    Btn Add(BtnKind kind, string text, EventHandler click)
     {
-        // Ảnh nền được nhúng vào exe lúc biên dịch (/resource), không cần file kèm theo.
-        using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("WSLauncher.bg.png"))
+        var b = new Btn(kind, text, click);
+        Controls.Add(b);
+        return b;
+    }
+
+    // ---- Luồng ----
+
+    protected override async void OnLoad(EventArgs e)
+    {
+        base.OnLoad(e);
+        // Dò game và hỏi mạng chạy song song. Có game là hiện ngay, không chờ mạng.
+        var net = Task.Run(() => Updater.FetchManifest());
+        gameDir = await Task.Run(() =>
         {
-            if (s == null) return null;
-            using (var img = Image.FromStream(s)) return new Bitmap(img);
+            var dir = Updater.FindGame();
+            try { if (dir != null) Updater.InstalledVersion(dir); } catch (IOException) { } // Băm sẵn ở nền cho cửa sổ khỏi khựng.
+            return dir;
+        });
+        if (gameDir != null) Remember(gameDir);
+        if (state == State.Searching || state == State.Donate) Evaluate();
+        online = await net;
+        if (state == State.Ready || state == State.Installed || state == State.Update || state == State.Donate) Evaluate();
+    }
+
+    // Quay lại cửa sổ thì đọc lại trạng thái thật, vì file có thể đã đổi ở ngoài.
+    protected override void OnActivated(EventArgs e)
+    {
+        base.OnActivated(e);
+        if (state == State.Ready || state == State.Installed || state == State.Update) Evaluate();
+    }
+
+    void Remember(string dir)
+    {
+        gameDir = dir;
+        try { Updater.WriteConfig("gamedir", dir); } catch (Exception) { } // Không lưu được thì lần sau dò lại.
+    }
+
+    // Suy ra trạng thái từ chính thư mục game.
+    void Evaluate()
+    {
+        State s;
+        if (!Updater.LooksLikeGameDir(gameDir)) s = State.NoGame;
+        else
+        {
+            try { installed = Updater.InstalledVersion(gameDir, embedded, online); }
+            catch (IOException) { installed = ""; } // Game đang giữ file.
+            if (installed == null) s = State.Ready;
+            else s = Updater.IsNewer(Newest.Ver, installed) ? State.Update : State.Installed;
+        }
+        if (state == State.Donate) beforeDonate = s;
+        else if (s != state || s != State.NoGame) Show(s);
+    }
+
+    void OnPrimary()
+    {
+        if (state == State.NoGame) ChooseGame();
+        else if (state == State.Installed) Play();
+        else Install();
+    }
+
+    void ChooseGame()
+    {
+        using (var dlg = new OpenFileDialog())
+        {
+            dlg.Title = "Chọn file JH.exe trong thư mục Wandering Sword";
+            dlg.Filter = "Wandering Sword (JH.exe)|JH*.exe";
+            if (gameDir != null) dlg.InitialDirectory = gameDir;
+            if (dlg.ShowDialog(this) != DialogResult.OK) return;
+            var dir = Updater.ResolveGameDir(Path.GetDirectoryName(dlg.FileName));
+            if (dir == null) { Notice("File này không nằm trong thư mục Wandering Sword. Hãy chọn lại."); return; }
+            Remember(dir);
+        }
+        notice = "";
+        Evaluate();
+    }
+
+    void Play()
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(Path.Combine(gameDir, "JH.exe")) { WorkingDirectory = gameDir });
+            WindowState = FormWindowState.Minimized;
+        }
+        catch (Exception ex) { Notice("Không mở được game: " + ex.Message); }
+    }
+
+    async void Install()
+    {
+        if (!Updater.LooksLikeGameDir(gameDir)) { Show(State.NoGame); return; }
+        if (Updater.IsGameRunning()) { Notice("Game đang mở. Hãy tắt game rồi bấm lại."); return; }
+
+        var target = Newest;
+        var progress = new Progress<int>(p => { if (state == State.Working && p != percent) { percent = p; Invalidate(); } });
+        percent = -1;
+        Show(State.Working);
+        try
+        {
+            var ver = await Task.Run(() =>
+            {
+                string work = Path.Combine(Updater.ConfigDir, "work"), ready = null;
+                var used = target;
+                if (target != embedded)
+                {
+                    try { ready = Updater.Download(target, work, p => ((IProgress<int>)progress).Report(p)); }
+                    // Tải lỗi thì dùng bản trong exe, trừ khi máy đã có bản bằng hoặc mới hơn.
+                    catch (Exception) { if (!string.IsNullOrEmpty(installed) && !Updater.IsNewer(embedded.Ver, installed)) throw; }
+                }
+                if (ready == null) { ready = Updater.ExtractEmbedded(work); used = embedded; }
+                Updater.Install(ready, gameDir);
+                Updater.InstalledVersion(gameDir);
+                File.Delete(ready);
+                Updater.WriteConfig("installed", used.Ver);
+                Updater.WriteConfig("sha", used.Sha256);
+                return used.Ver;
+            });
+            notice = "";
+            state = State.Ready;
+            Evaluate();
+        }
+        catch (Exception ex)
+        {
+            body = Explain(ex);
+            Show(State.Error);
         }
     }
 
-    static Label MakeLabel(string text, int x, int y, int w, int h, Font font, Color color)
+    void RemovePatch()
     {
-        var l = new Label();
-        l.Text = text;
-        l.Font = font;
-        l.ForeColor = color;
-        l.BackColor = Color.Transparent;
-        l.SetBounds(x, y, w, h);
-        return l;
+        if (Updater.IsGameRunning()) { Notice("Game đang mở. Hãy tắt game rồi bấm lại."); return; }
+        try { Updater.Uninstall(gameDir); notice = "Đã gỡ Việt hóa, game trở về bản gốc."; }
+        catch (Exception ex) { notice = Explain(ex); }
+        Evaluate();
     }
 
-    protected override void OnPaintBackground(PaintEventArgs e)
+    static string Explain(Exception ex)
     {
-        // Không vẽ nền mặc định; OnPaint vẽ toàn bộ.
+        if (ex is UnauthorizedAccessException) return "Windows không cho ghi vào thư mục game. Hãy đóng trình này, bấm chuột phải vào nó và chọn Run as administrator.";
+        if (ex is WebException) return "Mạng bị ngắt khi đang tải. Hãy kiểm tra mạng rồi thử lại.";
+        return ex.Message;
     }
+
+    async void CopyAccount()
+    {
+        try { Clipboard.SetText(AccountNo); copy.Text = "Đã sao chép"; }
+        catch (ExternalException) { copy.Text = "Chưa sao chép được"; } // Ứng dụng khác đang giữ clipboard.
+        await Task.Delay(2000);
+        copy.Text = "Sao chép số tài khoản";
+    }
+
+    void Notice(string text) { notice = text; Rebuild(); }
+
+    // ---- Trình bày ----
+
+    void Show(State s)
+    {
+        if (s == State.Working || s == State.Donate || s == State.Error) notice = "";
+        state = s;
+        bool hasGame = gameDir != null;
+        bool on = s == State.Installed || s == State.Update;
+
+        primary.Text = s == State.NoGame ? "Chọn file JH.exe" : s == State.Ready ? "Cài Việt hóa" : s == State.Update ? "Cập nhật" : s == State.Installed ? "Vào game" : "Thử lại";
+        secondary.Text = s == State.Update ? "Vào game" : "Đổi thư mục";
+        primary.Visible = s != State.Searching && s != State.Working && s != State.Donate;
+        secondary.Visible = s == State.Update || s == State.Error;
+        reinstall.Visible = s == State.Installed;
+        remove.Visible = on;
+        folder.Visible = s == State.Ready || on;
+        donate.Visible = s != State.Donate;
+        copy.Visible = back.Visible = s == State.Donate;
+
+        primary.Bounds = Ui.Box(X, 372, 220, 52);
+        secondary.Bounds = new Rectangle(Ui.Px(X + 232), Ui.Px(372), secondary.TextWidth + Ui.Px(28), Ui.Px(52));
+        int right = Ui.Px(W - 28);
+        foreach (var b in new[] { remove, reinstall, folder })
+        {
+            if (b == remove ? !on : b == reinstall ? s != State.Installed : false) continue;
+            int w = b.TextWidth + Ui.Px(24);
+            right -= w;
+            b.Bounds = new Rectangle(right, Ui.Px(H - 50), w, Ui.Px(40));
+        }
+
+        AcceptButton = s == State.Donate ? copy : primary;
+        sweep.Enabled = s == State.Searching || s == State.Working;
+        Rebuild();
+        if (s == State.Donate) copy.Focus(); else if (primary.Visible) primary.Focus();
+    }
+
+    string Headline()
+    {
+        switch (state)
+        {
+            case State.Searching: return "Đang tìm game";
+            case State.NoGame: return "Chưa tìm thấy game";
+            case State.Ready: return "Sẵn sàng cài Việt hóa";
+            case State.Update: return "Có bản Việt hóa mới";
+            case State.Installed: return "Đã cài Việt hóa";
+            case State.Working: return "Đang cài Việt hóa";
+            case State.Error: return "Chưa cài được";
+            default: return "Ủng hộ tác giả";
+        }
+    }
+
+    string Body()
+    {
+        switch (state)
+        {
+            case State.Searching: return "Đang tìm Wandering Sword trên máy của bạn.";
+            case State.NoGame: return "Hãy chọn file JH.exe trong thư mục cài Wandering Sword.";
+            case State.Ready:
+                return Updater.IsKnownBuild(gameDir)
+                    ? "Đã tìm thấy game. Gỡ lúc nào cũng được, game trở về như cũ."
+                    : "Bản game này khác bản đã thử (1.24.32), nên có thể còn vài dòng chưa dịch.";
+            case State.Update: return "Bản " + Newest.Ver + ". " + Newest.Notes;
+            case State.Installed: return "Phiên bản " + installed + ". Trong game, vào Settings, mục Language và chọn Tiếng Việt.";
+            case State.Working: return "Đừng mở game cho đến khi cài xong.";
+            case State.Error: return body;
+            default: return "Bản Việt hóa này miễn phí. Nếu bạn thấy hữu ích, một lần ủng hộ nhỏ sẽ giúp mình làm tiếp.";
+        }
+    }
+
+    void Rebuild()
+    {
+        // Không dùng ClientSize: khi cửa sổ thu nhỏ nó bằng 0.
+        var bmp = new Bitmap(Ui.Px(W), Ui.Px(H), PixelFormat.Format32bppRgb);
+        using (var g = Graphics.FromImage(bmp))
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            PaintArt(g, bmp.Size);
+            if (state == State.Donate) PaintDonate(g); else PaintStatus(g);
+        }
+        var old = Backdrop;
+        Backdrop = bmp;
+        if (old != null) old.Dispose();
+        AccessibleDescription = Headline() + ". " + Body() + " " + notice;
+        Invalidate(true);
+    }
+
+    void PaintArt(Graphics g, Size size)
+    {
+        float k = Math.Max((float)size.Width / art.Width, (float)size.Height / art.Height);
+        float w = art.Width * k, h = art.Height * k;
+        g.DrawImage(art, (size.Width - w) / 2f, (size.Height - h) / 2f, w, h);
+        var all = new Rectangle(Point.Empty, size);
+        if (state == State.Donate)
+        {
+            using (var b = new SolidBrush(Color.FromArgb(226, Ui.Ink))) g.FillRectangle(b, all);
+            return;
+        }
+        Shade(g, all, 0f, new[] { 0f, 0.42f, 0.72f, 1f }, new[] { 215, 175, 0, 0 });
+        Shade(g, all, 90f, new[] { 0f, 0.2f, 0.62f, 0.9f, 1f }, new[] { 120, 0, 0, 225, 235 });
+    }
+
+    // Gradient phủ cả khung, không có mép cứng nên không sinh vạch ngang.
+    static void Shade(Graphics g, Rectangle r, float angle, float[] pos, int[] alpha)
+    {
+        using (var b = new LinearGradientBrush(r, Color.Black, Color.Black, angle))
+        {
+            b.InterpolationColors = new ColorBlend { Positions = pos, Colors = Array.ConvertAll(alpha, a => Color.FromArgb(a, Ui.Ink)) };
+            g.FillRectangle(b, r);
+        }
+    }
+
+    void PaintStatus(Graphics g)
+    {
+        TextRenderer.DrawText(g, "Wandering Sword", brandFont, Ui.Box(X, 24, 360, 34), Ui.Text, Ui.Line);
+        TextRenderer.DrawText(g, "Bản Việt hóa", smallFont, Ui.Box(X, 58, 360, 20), Ui.Muted, Ui.Line);
+
+        TextRenderer.DrawText(g, Headline(), headFont, Ui.Box(X, 232, 470, 50), state == State.Error ? Ui.Error : Ui.Text, Ui.Line);
+        TextRenderer.DrawText(g, Body(), bodyFont, Ui.Box(X, 288, 420, 72), Ui.Muted, Ui.Wrap | TextFormatFlags.EndEllipsis);
+        if (notice != "")
+            TextRenderer.DrawText(g, notice, smallFont, Ui.Box(X, 430, 470, 24), Ui.Gold, Ui.Line | TextFormatFlags.EndEllipsis);
+
+        if (gameDir != null && state != State.NoGame)
+        {
+            int stop = folder.Left;
+            var r = new Rectangle(Ui.Px(X), Ui.Px(H - 50), stop - Ui.Px(X + 16), Ui.Px(40));
+            TextRenderer.DrawText(g, gameDir, smallFont, r, Ui.Muted, Ui.Line | TextFormatFlags.PathEllipsis);
+        }
+    }
+
+    void PaintDonate(Graphics g)
+    {
+        TextRenderer.DrawText(g, Headline(), headFont, Ui.Box(X, 40, 560, 50), Ui.Gold, Ui.Line);
+        TextRenderer.DrawText(g, Body(), bodyFont, Ui.Box(X, 98, 780, 52), Ui.Muted, Ui.Wrap);
+
+        var card = Ui.Box(X, 164, 296, 296);
+        using (var path = Ui.Round(card, Ui.Px(10))) using (var b = new SolidBrush(Color.White)) g.FillPath(b, path);
+        card.Inflate(-Ui.Px(12), -Ui.Px(12));
+        float k = Math.Min((float)card.Width / qr.Width, (float)card.Height / qr.Height);
+        g.DrawImage(qr, card.X + (card.Width - qr.Width * k) / 2, card.Y + (card.Height - qr.Height * k) / 2, qr.Width * k, qr.Height * k);
+
+        float y = 168;
+        foreach (var f in new[] { new[] { "Ngân hàng", BankName }, new[] { "Chủ tài khoản", AccountName }, new[] { "Số tài khoản", AccountNo } })
+        {
+            TextRenderer.DrawText(g, f[0], smallFont, Ui.Box(372, y, 440, 20), Ui.Muted, Ui.Line);
+            TextRenderer.DrawText(g, f[1], valueFont, Ui.Box(372, y + 21, 440, 30), Ui.Text, Ui.Line);
+            y += 70;
+        }
+        TextRenderer.DrawText(g, "Mở app ngân hàng và quét mã QR, hoặc sao chép số tài khoản.", smallFont, Ui.Box(X, 474, 640, 22), Ui.Muted, Ui.Line);
+    }
+
+    static Rectangle BarArea() { return Ui.Box(X, 386, 420, 40); }
 
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
+        g.DrawImageUnscaled(Backdrop, 0, 0);
+        if (state != State.Searching && state != State.Working) return;
+
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-        var rect = new Rectangle(0, 0, Width, Height);
-
-        // Ảnh nền phủ kín theo kiểu cover, cắt đều hai bên.
-        if (background != null)
+        var track = (RectangleF)Ui.Box(X, 388, 420, 6);
+        using (var path = Ui.Round(track, track.Height / 2)) using (var b = new SolidBrush(Color.FromArgb(60, 255, 255, 255))) g.FillPath(b, path);
+        RectangleF fill = track;
+        if (percent < 0 || state == State.Searching)
         {
-            float scale = Math.Max((float)Width / background.Width, (float)Height / background.Height);
-            float w = background.Width * scale, h = background.Height * scale;
-            g.DrawImage(background, (Width - w) / 2f, (Height - h) / 2f, w, h);
+            fill.Width = track.Width * 0.3f;
+            fill.X += (track.Width - fill.Width) * (0.5f - 0.5f * (float)Math.Cos(phase * 2 * Math.PI));
         }
         else
         {
-            using (var bg = new LinearGradientBrush(rect, Color.FromArgb(14, 18, 30), Color.FromArgb(22, 26, 42), 90f)) g.FillRectangle(bg, rect);
+            fill.Width = Math.Max(track.Height, track.Width * percent / 100f);
+            TextRenderer.DrawText(g, "Đang tải " + percent + "%", smallFont, Ui.Box(X, 402, 420, 22), Ui.Muted, Ui.Line);
         }
-
-        // Lớp tối từ trái sang phải để chữ đọc được, và tối thêm phía dưới cho nút.
-        using (var shade = new LinearGradientBrush(rect, Color.FromArgb(235, 8, 11, 18), Color.FromArgb(70, 8, 11, 18), 0f))
-            g.FillRectangle(shade, rect);
-        // Gradient phủ cả chiều cao, không dùng hình chữ nhật bắt đầu tại y=240: mép đó tạo ra vạch đen ngang.
-        using (var shade2 = new LinearGradientBrush(rect, Color.Transparent, Color.Transparent, 90f))
-        {
-            var blend = new ColorBlend();
-            blend.Positions = new float[] { 0f, 0.5f, 1f };
-            blend.Colors = new Color[] { Color.FromArgb(0, 8, 11, 18), Color.FromArgb(0, 8, 11, 18), Color.FromArgb(220, 8, 11, 18) };
-            shade2.InterpolationColors = blend;
-            g.FillRectangle(shade2, rect);
-        }
-
-        using (var pen = new Pen(Color.FromArgb(60, 236, 188, 92), 1f))
-            g.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
+        using (var path = Ui.Round(fill, fill.Height / 2)) using (var b = new SolidBrush(Ui.Blade)) g.FillPath(b, path);
     }
 
-    [DllImport("user32.dll")] static extern bool ReleaseCapture();
-    [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
-    const int WM_NCLBUTTONDOWN = 0xA1, HTCAPTION = 0x2;
+    // ---- Cửa sổ ----
 
-    void OnDragStart(object sender, MouseEventArgs e)
+    protected override void OnKeyDown(KeyEventArgs e)
     {
-        if (e.Button != MouseButtons.Left) return;
-        ReleaseCapture();
-        SendMessage(Handle, WM_NCLBUTTONDOWN, (IntPtr)HTCAPTION, IntPtr.Zero);
+        if (e.KeyCode == Keys.Escape && state == State.Donate) { Show(beforeDonate); e.Handled = true; }
+        base.OnKeyDown(e);
     }
 
-    void OnLoaded()
+    protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        installedValue.Text = Updater.ReadConfig("installed") ?? "Chưa cài";
-
-        gameDir = Updater.ReadConfig("gamedir");
-        if (!Updater.LooksLikeGameDir(gameDir))
-        {
-            gameDir = null;
-            notesBox.Text = "Bấm \"Chọn thư mục game\" rồi chọn thư mục có file JH.exe.";
-            SetStatus("Chưa chọn thư mục game.", Color.FromArgb(236, 188, 92));
-            SetUpdateButton("Chọn thư mục game", true, true);
-        }
-        else
-        {
-            notesBox.Text = "Thư mục game: " + gameDir;
-        }
-        // Luôn kiểm tra máy chủ, kể cả khi chưa chọn thư mục game, để hiện bản mới nhất.
-        BeginWork("check");
+        // Đang ghi file mà đóng thì phải làm lại từ đầu, nên giữ cửa sổ đến khi xong.
+        if (state == State.Working && e.CloseReason == CloseReason.UserClosing) e.Cancel = true;
+        base.OnFormClosing(e);
     }
 
-    // Nút chính đổi theo tình hình: chọn thư mục, thử lại, cập nhật, hoặc đã mới nhất.
-    void SetUpdateButton(string text, bool enabled, bool primary)
+    protected override CreateParams CreateParams
     {
-        btnUpdate.Text = text;
-        btnUpdate.Enabled = enabled;
-        btnUpdate.Primary = primary;
-        btnUpdate.Invalidate();
-    }
-
-    void OnUpdateClicked()
-    {
-        if (!Updater.LooksLikeGameDir(gameDir))
+        get
         {
-            if (!PickGameFolder(false)) return;
-            BeginWork("check");
-            return;
-        }
-        if (Updater.IsGameRunning())
-        {
-            SetStatus("Hãy tắt game trước khi cài.", Color.FromArgb(226, 84, 96));
-            return;
-        }
-        if (!Updater.IsKnownBuild(gameDir))
-        {
-            var ask = MessageBox.Show(this,
-                "Bản game của bạn khác bản đã thử nghiệm (v1.24.32).\n\n" +
-                "Việt hóa vẫn có thể cài, nhưng một số dòng có thể chưa được dịch hoặc hiện chữ gốc.\n\n" +
-                "Bạn có muốn tiếp tục cài không?",
-                "Khác bản game", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
-            if (ask != DialogResult.Yes) return;
-        }
-        BeginWork("update");
-    }
-
-    bool PickGameFolder(bool announce)
-    {
-        using (var dlg = new FolderBrowserDialog())
-        {
-            dlg.Description = "Chọn thư mục game Wandering Sword (có file JH.exe)";
-            dlg.ShowNewFolderButton = false;
-            if (dlg.ShowDialog(this) != DialogResult.OK) return false;
-            if (!Updater.LooksLikeGameDir(dlg.SelectedPath))
-            {
-                SetStatus("Thư mục này không có JH.exe hoặc Content\\Paks.", Color.FromArgb(226, 84, 96));
-                return false;
-            }
-            gameDir = dlg.SelectedPath;
-            Updater.WriteConfig("gamedir", gameDir);
-            notesBox.Text = "Thư mục game: " + gameDir;
-            if (announce) SetStatus("Đã lưu thư mục game.", Color.FromArgb(206, 218, 232));
-            return true;
+            var p = base.CreateParams;
+            p.Style |= 0x20000;       // WS_MINIMIZEBOX: bấm icon ở thanh tác vụ để thu nhỏ.
+            p.ClassStyle |= 0x20000;  // CS_DROPSHADOW
+            return p;
         }
     }
 
-    void OnRestoreClicked()
+    [DllImport("dwmapi.dll")]
+    static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+
+    protected override void OnHandleCreated(EventArgs e)
     {
-        if (!Updater.LooksLikeGameDir(gameDir)) { SetStatus("Chưa có thư mục game hợp lệ.", Color.FromArgb(226, 84, 96)); return; }
-        if (Updater.IsGameRunning()) { SetStatus("Hãy tắt game trước khi gỡ.", Color.FromArgb(226, 84, 96)); return; }
-        try
-        {
-            if (Updater.Uninstall(gameDir))
-            {
-                Updater.WriteConfig("installed", "Chưa cài");
-                installedValue.Text = "Chưa cài";
-                SetStatus("Đã gỡ Việt hóa. Game trở về bản gốc.", Color.FromArgb(206, 218, 232));
-            }
-            else SetStatus("Game chưa được Việt hóa, không có gì để gỡ.", Color.FromArgb(206, 218, 232));
-            RefreshButtonState();
-        }
-        catch (Exception ex)
-        {
-            SetStatus("Lỗi khi gỡ: " + ex.Message, Color.FromArgb(226, 84, 96));
-        }
+        base.OnHandleCreated(e);
+        int round = 2;
+        try { DwmSetWindowAttribute(Handle, 33, ref round, 4); } catch (Exception) { } // Bo góc, chỉ Windows 11.
     }
 
-    void BeginWork(string mode)
+    protected override void WndProc(ref Message m)
     {
-        if (worker.IsBusy) return;
-        SetBusy(true);
-        bar.Value = 0;
-        if (mode == "check")
-        {
-            latestValue.Text = "Đang kiểm tra...";
-            SetStatus("Đang kiểm tra máy chủ...", Color.FromArgb(206, 218, 232));
-        }
-        else
-        {
-            SetStatus("Đang tải bản vá...", Color.FromArgb(206, 218, 232));
-        }
-        worker.RunWorkerAsync(mode);
-    }
-
-    // Kết quả: [chế độ, manifest hoặc null, đã cài (bool), thông tin (phiên bản đã cài hoặc lỗi)].
-    void OnWorkerDoWork(object sender, DoWorkEventArgs e)
-    {
-        string mode = (string)e.Argument;
-        Manifest m = null;
-        try
-        {
-            string text;
-            using (var wc = new WebClient())
-            {
-                wc.Encoding = Encoding.UTF8;
-                wc.Headers["User-Agent"] = "WSLauncher";
-                wc.Headers["Accept"] = "application/vnd.github.raw";
-                text = wc.DownloadString(Updater.ManifestUrl);
-            }
-            m = Updater.ParseManifest(text);
-        }
-        catch (Exception)
-        {
-            m = null; // Không có mạng: vẫn cài được bản nhúng sẵn.
-        }
-
-        if (mode == "check") { e.Result = new object[] { mode, m, false, null }; return; }
-
-        try
-        {
-            string work = Path.Combine(Updater.ConfigDir, "work");
-            string ready = null;
-            string source = null;
-            if (m != null)
-            {
-                try
-                {
-                    ready = Updater.Download(m, work, delegate(int p) { worker.ReportProgress(p); });
-                    source = m.Ver;
-                }
-                catch (Exception)
-                {
-                    ready = null; // Tải lỗi thì dùng bản nhúng sẵn.
-                }
-            }
-            if (ready == null)
-            {
-                ready = Updater.ExtractEmbedded(work);
-                source = "nhúng sẵn";
-            }
-            Updater.Install(ready, gameDir);
-            File.Delete(ready);
-            e.Result = new object[] { mode, m, true, source };
-        }
-        catch (Exception ex)
-        {
-            e.Result = new object[] { mode, m, false, ex.Message };
-        }
-    }
-
-    void OnWorkerCompleted(object sender, RunWorkerCompletedEventArgs e)
-    {
-        SetBusy(false);
-        var r = (object[])e.Result;
-        string mode = (string)r[0];
-        var m = r[1] as Manifest;
-        bool ok = (bool)r[2];
-        string info = r[3] as string;
-
-        if (m != null)
-        {
-            latest = m;
-            latestValue.Text = "v" + m.Ver;
-            notesBox.Text = m.Notes ?? "";
-        }
-        else
-        {
-            latest = null;
-            latestValue.Text = "Không có mạng";
-        }
-
-        if (mode == "check")
-        {
-            if (!Updater.LooksLikeGameDir(gameDir)) SetStatus("Chưa chọn thư mục game.", Color.FromArgb(236, 188, 92));
-            else if (m == null) SetStatus("Không kết nối được máy chủ. Vẫn có thể cài bản có sẵn.", Color.FromArgb(206, 218, 232));
-            else SetStatus("Đã kiểm tra máy chủ.", Color.FromArgb(206, 218, 232));
-            RefreshButtonState();
-            return;
-        }
-
-        if (ok)
-        {
-            Updater.WriteConfig("installed", info);
-            installedValue.Text = info == "nhúng sẵn" ? "Bản có sẵn" : "v" + info;
-            bar.Value = 100;
-            SetStatus("Cài đặt xong. Khởi động game để chơi.", Color.FromArgb(236, 188, 92));
-        }
-        else
-        {
-            bar.Value = 0;
-            SetStatus("Lỗi: " + info, Color.FromArgb(226, 84, 96));
-        }
-        RefreshButtonState();
-    }
-
-    // Quyết định nút chính dựa trên phiên bản đã cài và bản mới nhất.
-    void RefreshButtonState()
-    {
-        if (!Updater.LooksLikeGameDir(gameDir)) { SetUpdateButton("Chọn thư mục game", true, true); return; }
-        SetUpdateButton("Cài đặt Việt hóa", true, true);
-    }
-
-    void SetBusy(bool busy)
-    {
-        if (busy)
-        {
-            btnUpdate.Text = "Đang cài đặt...";
-            btnUpdate.Enabled = false;
-        }
-        btnFolder.Enabled = !busy;
-        btnRestore.Enabled = !busy;
-        Cursor = busy ? Cursors.WaitCursor : Cursors.Default;
-    }
-
-    void SetStatus(string text, Color color)
-    {
-        statusLabel.Text = text;
-        statusLabel.ForeColor = color;
+        base.WndProc(ref m);
+        if (m.Msg == 0x84 && (int)m.Result == 1) m.Result = (IntPtr)2; // Kéo cửa sổ ở mọi chỗ trống.
     }
 }
