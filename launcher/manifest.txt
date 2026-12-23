@@ -1,6 +1,6 @@
 ﻿# Tự sinh bởi launcher\build.ps1. Không sửa tay.
-version=1.24.32.9
-url=https://github.com/CongTuDanhNguoi/WS-VIETHOA/releases/download/v1.24.32.9/Wandering_Sword-WindowsNoEditor_P.pak
-sha256=49ee6ae56c7dac9eba7b8616e5cdd475cbdef021e9460450ed5999e32beccb74
-size=77937593
-notes=Sửa nhãn thanh máu đè lên số và nút chọn lối đánh bị che chữ.
+version=1.24.32.10
+url=https://github.com/CongTuDanhNguoi/WS-VIETHOA/releases/download/v1.24.32.10/Wandering_Sword-WindowsNoEditor_P.pak
+sha256=14ff77e5f484a7398f1d559ff8e0541049c0b3de8ea10f37b6ae5c9629ef2dfb
+size=77935788
+notes=Sửa nút Nâng cấp và chữ Tiêu hao bị chồng lên icon, rút thành Nâng và Tốn.
