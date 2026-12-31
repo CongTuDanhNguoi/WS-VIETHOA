@@ -1,6 +1,6 @@
 ﻿# Tự sinh bởi launcher\build.ps1. Không sửa tay.
-version=1.24.32.11
-url=https://github.com/CongTuDanhNguoi/WS-VIETHOA/releases/download/v1.24.32.11/Wandering_Sword-WindowsNoEditor_P.pak
-sha256=763ec3065c4650ba01cc10acdb2a3571c47b365a07dcca3ecf7f7495de7f5881
-size=77842236
-notes=Sửa tên địa danh cho khớp bản đồ (Đàm Thành, Hầu Nhi Lâm...), sửa tên nhân vật viết lệch và nhiều tên vật phẩm dịch chưa hay.
+version=1.24.32.12
+url=https://github.com/CongTuDanhNguoi/WS-VIETHOA/releases/download/v1.24.32.12/Wandering_Sword-WindowsNoEditor_P.pak
+sha256=12796cfaf9e26778efa280e59ac7136066900e0f6bea14aec2f3fd525baa47eb
+size=77849897
+notes=Soát lại toàn bộ tên địa danh, nhân vật, vật phẩm, võ học và thống nhất trong lời thoại, mô tả.
